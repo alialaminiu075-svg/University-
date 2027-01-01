@@ -19,7 +19,7 @@ jobs:
           echo '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/box" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="#6750A4"><TextView android:id="@+id/line1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:maxLines="2"/><TextView android:id="@+id/line2" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="14sp" android:maxLines="2"/></LinearLayout>' > res/layout/widget.xml
           echo '<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="60dp" android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget"/>' > res/xml/widget_info.xml
           $BT/aapt2 compile --dir res -o res.zip
-          $BT/aapt2 link -o app.apk -I $JAR --manifest AndroidManifest.xml -A assets res.zip --min-sdk-version 29 --target-sdk-version 34 --version-code $GITHUB_RUN_NUMBER --version-name 6.3
+          $BT/aapt2 link -o app.apk -I $JAR --manifest AndroidManifest.xml -A assets res.zip --min-sdk-version 29 --target-sdk-version 34 --version-code $(($(date +%s)/60)) --version-name 6.3
           javac --release 11 -cp $JAR -d obj Main.java
           $BT/d8 --min-api 29 --lib $JAR --output dex $(find obj -name '*.class')
           (cd dex && zip ../app.apk classes.dex)
