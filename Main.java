@@ -26,13 +26,13 @@ public class Main extends Activity {
     i.setType(a.length>0&&a[0].startsWith("image")?"image/*":"*/*");
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
     startActivityForResult(i,1); return true;}});
-  readAct(getIntent()); readTag(getIntent()); readText(getIntent()); web.loadUrl("https://appassets.local/index.html");
+  readAct(getIntent()); if("android.appwidget.action.APPWIDGET_CONFIGURE".equals(getIntent().getAction()))act="cfg"; readTag(getIntent()); readText(getIntent()); web.loadUrl("https://appassets.local/index.html");
  }
  void readText(Intent i){CharSequence x=i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT); if(x==null)x=i.getCharSequenceExtra(Intent.EXTRA_TEXT); if(x!=null)shared=x.toString();}
  void readAct(Intent i){String a=i.getStringExtra("act"); if(a!=null){act=a; i.removeExtra("act");}}
  void readTag(Intent i){ android.nfc.Tag t=i.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG); if(t==null)return;
   StringBuilder s=new StringBuilder(); for(byte x:t.getId())s.append(String.format("%02X",x)); tag=s.toString(); }
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i); readAct(i); if(!act.isEmpty()){web.evaluateJavascript("window.onWidget&&onWidget("+JSONObject.quote(act)+")",null); act="";} readTag(i); readText(i); if(!shared.isEmpty())web.evaluateJavascript("window.onShared&&onShared()",null); if(!tag.isEmpty()){web.evaluateJavascript("window.onTag&&onTag('"+tag+"')",null); tag="";}}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i); readAct(i); if("android.appwidget.action.APPWIDGET_CONFIGURE".equals(i.getAction()))act="cfg"; if(!act.isEmpty()){web.evaluateJavascript("window.onWidget&&onWidget("+JSONObject.quote(act)+")",null); act="";} readTag(i); readText(i); if(!shared.isEmpty())web.evaluateJavascript("window.onShared&&onShared()",null); if(!tag.isEmpty()){web.evaluateJavascript("window.onTag&&onTag('"+tag+"')",null); tag="";}}
  @Override protected void onPause(){super.onPause(); android.nfc.NfcAdapter n=android.nfc.NfcAdapter.getDefaultAdapter(this); if(n!=null)n.disableForegroundDispatch(this);}
  void gmail(String token,String err){web.evaluateJavascript("onGmail("+JSONObject.quote(token)+","+JSONObject.quote(err)+")",null);}
  @Override protected void onResume(){super.onResume(); android.nfc.NfcAdapter n=android.nfc.NfcAdapter.getDefaultAdapter(this);
@@ -108,7 +108,11 @@ public class Main extends Activity {
     return true;
    }catch(Exception e){return false;}
   }
+  @JavascriptInterface public boolean pinShortcut(String name,String data){try{android.content.pm.ShortcutManager sm=Main.this.getSystemService(android.content.pm.ShortcutManager.class); if(!sm.isRequestPinShortcutSupported())return false;
+   byte[] b=android.util.Base64.decode(data.substring(data.indexOf(',')+1),0);
+   sm.requestPinShortcut(new android.content.pm.ShortcutInfo.Builder(Main.this,"u"+System.currentTimeMillis()).setShortLabel(name).setIcon(android.graphics.drawable.Icon.createWithBitmap(android.graphics.BitmapFactory.decodeByteArray(b,0,b.length))).setIntent(new Intent(Main.this,Main.class).setAction(Intent.ACTION_MAIN)).build(),null); return true;}catch(Exception e){return false;}}
   @JavascriptInterface public void start(String meta,String label,boolean pomo){
+   runOnUiThread(()->{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},3);});
    prefs(Main.this).edit().clear().putBoolean("on",true).putBoolean("run",true).putBoolean("pomo",pomo).putString("meta",meta).putString("label",label).putLong("since",System.currentTimeMillis()).apply();
    show(Main.this); Widget.draw(Main.this);}
   @JavascriptInterface public void act(String a){
@@ -138,7 +142,7 @@ public class Main extends Activity {
   long left=rest?C-pos:W-pos;
   Notification.Builder b=note(c,"Study timer",2).setContentTitle(p.getString("label","Study")).setContentText(!run?"Paused":rest?"Break":"Focus").setOngoing(true);
   if(run){b.setUsesChronometer(true).setWhen(pomo?now+left:now-el).setChronometerCountDown(pomo);
-   if(pomo)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+left+500,next);}
+   if(pomo){if(android.os.Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+left+500,next);else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+left+500,next);}}
   nm.notify(1,b.build());}
  static SharedPreferences prefs(Context c,String n){return c.getSharedPreferences(n,0);}
  static void schedule(Context c){try{
