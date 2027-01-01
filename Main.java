@@ -5,7 +5,7 @@ import org.json.*; import java.io.*; import java.util.TimeZone;
 
 public class Main extends Activity {
  static final long W=25*60000L, C=35*60000L;
- WebView web; String tag="",shared=""; ValueCallback<Uri[]> pick; String pending;
+ String act=""; WebView web; String tag="",shared=""; ValueCallback<Uri[]> pick; String pending;
 
  @Override protected void onCreate(Bundle b){
   requestWindowFeature(1); super.onCreate(b);
@@ -26,12 +26,13 @@ public class Main extends Activity {
     i.setType(a.length>0&&a[0].startsWith("image")?"image/*":"*/*");
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
     startActivityForResult(i,1); return true;}});
-  readTag(getIntent()); readText(getIntent()); web.loadUrl("https://appassets.local/index.html");
+  readAct(getIntent()); readTag(getIntent()); readText(getIntent()); web.loadUrl("https://appassets.local/index.html");
  }
  void readText(Intent i){CharSequence x=i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT); if(x==null)x=i.getCharSequenceExtra(Intent.EXTRA_TEXT); if(x!=null)shared=x.toString();}
+ void readAct(Intent i){String a=i.getStringExtra("act"); if(a!=null){act=a; i.removeExtra("act");}}
  void readTag(Intent i){ android.nfc.Tag t=i.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG); if(t==null)return;
   StringBuilder s=new StringBuilder(); for(byte x:t.getId())s.append(String.format("%02X",x)); tag=s.toString(); }
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i); readTag(i); readText(i); if(!shared.isEmpty())web.evaluateJavascript("window.onShared&&onShared()",null); if(!tag.isEmpty()){web.evaluateJavascript("window.onTag&&onTag('"+tag+"')",null); tag="";}}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i); readAct(i); if(!act.isEmpty()){web.evaluateJavascript("window.onWidget&&onWidget("+JSONObject.quote(act)+")",null); act="";} readTag(i); readText(i); if(!shared.isEmpty())web.evaluateJavascript("window.onShared&&onShared()",null); if(!tag.isEmpty()){web.evaluateJavascript("window.onTag&&onTag('"+tag+"')",null); tag="";}}
  @Override protected void onPause(){super.onPause(); android.nfc.NfcAdapter n=android.nfc.NfcAdapter.getDefaultAdapter(this); if(n!=null)n.disableForegroundDispatch(this);}
  void gmail(String token,String err){web.evaluateJavascript("onGmail("+JSONObject.quote(token)+","+JSONObject.quote(err)+")",null);}
  @Override protected void onResume(){super.onResume(); android.nfc.NfcAdapter n=android.nfc.NfcAdapter.getDefaultAdapter(this);
@@ -61,6 +62,7 @@ public class Main extends Activity {
   return Build.VERSION.SDK_INT>=31?String.format("#%06x",0xFFFFFF&getColor(android.R.color.system_accent1_600)):"";}}
 
  class Bridge{
+  @JavascriptInterface public String takeAct(){String a=act; act=""; return a;}
   @JavascriptInterface public void reminders(String json){prefs(Main.this,"remind").edit().putString("j",json).apply(); schedule(Main.this);}
   @JavascriptInterface public void widget(String json){prefs(Main.this,"widget").edit().putString("j",json).apply(); Widget.draw(Main.this);}
   @JavascriptInterface public void autoBackup(String text){try{
@@ -108,13 +110,13 @@ public class Main extends Activity {
   }
   @JavascriptInterface public void start(String meta,String label,boolean pomo){
    prefs(Main.this).edit().clear().putBoolean("on",true).putBoolean("run",true).putBoolean("pomo",pomo).putString("meta",meta).putString("label",label).putLong("since",System.currentTimeMillis()).apply();
-   show(Main.this);}
+   show(Main.this); Widget.draw(Main.this);}
   @JavascriptInterface public void act(String a){
    SharedPreferences p=prefs(Main.this); long el=elapsed(p);
    if(a.equals("clear"))p.edit().clear().apply();
    else if(a.equals("done"))p.edit().putLong("acc",el).putBoolean("run",false).putBoolean("done",true).apply();
    else p.edit().putLong("acc",el).putBoolean("run",!p.getBoolean("run",false)).putLong("since",System.currentTimeMillis()).apply();
-   show(Main.this);}
+   show(Main.this); Widget.draw(Main.this);}
   @JavascriptInterface public String state(){
    SharedPreferences p=prefs(Main.this); long el=elapsed(p),pos=el%C; boolean pomo=p.getBoolean("pomo",false),rest=pomo&&pos>=W;
    try{return new JSONObject().put("on",p.getBoolean("on",false)).put("running",p.getBoolean("run",false)).put("done",p.getBoolean("done",false))
@@ -147,17 +149,58 @@ public class Main extends Activity {
    if(o!=null&&o.getLong("at")>System.currentTimeMillis())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,o.getLong("at"),p);}
  }catch(JSONException e){}}
  public static class Widget extends android.appwidget.AppWidgetProvider{
+  String type(){return "today";}
   @Override public void onUpdate(Context c,android.appwidget.AppWidgetManager m,int[] ids){draw(c);}
-  static String first(JSONArray a,String none){for(int i=0;a!=null&&i<a.length();i++){JSONArray x=a.optJSONArray(i); if(x.optLong(0)>System.currentTimeMillis())return x.optString(1);} return none;}
-  static void draw(Context c){try{
-   JSONObject o=new JSONObject(prefs(c,"widget").getString("j","{}")); String k=c.getPackageName();
-   android.widget.RemoteViews v=new android.widget.RemoteViews(k,c.getResources().getIdentifier("widget","layout",k));
-   int box=c.getResources().getIdentifier("box","id",k);
-   v.setTextViewText(c.getResources().getIdentifier("line1","id",k),"Class: "+first(o.optJSONArray("c"),"none soon"));
-   v.setTextViewText(c.getResources().getIdentifier("line2","id",k),"Due: "+first(o.optJSONArray("d"),"nothing"));
-   v.setOnClickPendingIntent(box,PendingIntent.getActivity(c,0,new Intent(c,Main.class),PendingIntent.FLAG_IMMUTABLE));
-   android.appwidget.AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c,Widget.class),v);
-  }catch(Exception e){}}}
+  static final Class<?>[] ALL={Widget.class,W2.class,W3.class,W4.class,W5.class,W6.class,W7.class};
+  static final String[] KEY={"today","dead","timer","gpa","note","course","dash"};
+  static int id(Context c,String n,String t){return c.getResources().getIdentifier(n,t,c.getPackageName());}
+  static JSONObject data(Context c,String k){try{return new JSONObject(prefs(c,"widget").getString("j","{}")).optJSONObject(k);}catch(JSONException e){return null;}}
+  static int accent(Context c,String hex){try{if(hex!=null&&!hex.isEmpty())return android.graphics.Color.parseColor(hex);}catch(Exception e){} return Build.VERSION.SDK_INT>=31?c.getColor(android.R.color.system_accent1_600):0xFF6750A4;}
+  static void paint(Context c,android.widget.RemoteViews v,String img,String look,int col){int i=id(c,img,"id");
+   v.setImageViewResource(i,id(c,look.equals("outline")?"line":"fill","drawable")); v.setInt(i,"setColorFilter",col); v.setInt(i,"setImageAlpha",look.equals("see")?110:255);}
+  static void draw(Context c){android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(c);
+   for(int n=0;n<ALL.length;n++){int[] ids=m.getAppWidgetIds(new ComponentName(c,ALL[n]));
+    for(int w:ids){JSONObject o=data(c,KEY[n]); android.widget.RemoteViews v=new android.widget.RemoteViews(c.getPackageName(),id(c,"widget","layout"));
+     String look=o==null?"solid":o.optString("look","solid"); int col=accent(c,o==null?"":o.optString("color"));
+     paint(c,v,"bg",look,col); v.setTextViewText(id(c,"title","id"),o==null?"Open the app once":o.optString("title"));
+     v.setTextColor(id(c,"title","id"),look.equals("outline")?col:0xFFFFFFFF);
+     SharedPreferences t=prefs(c); boolean run=KEY[n].equals("timer")&&t.getBoolean("on",false)&&!t.getBoolean("done",false);
+     v.setViewVisibility(id(c,"clock","id"),run?0:8);
+     if(run)v.setChronometer(id(c,"clock","id"),SystemClock.elapsedRealtime()-elapsed(t),null,t.getBoolean("run",false));
+     Intent s=new Intent(c,Rows.class).putExtra("k",KEY[n]); s.setData(Uri.parse("rows://"+KEY[n]));
+     v.setRemoteAdapter(id(c,"list","id"),s);
+     Intent open=new Intent(c,Main.class).setAction("w."+KEY[n]);
+     v.setPendingIntentTemplate(id(c,"list","id"),PendingIntent.getActivity(c,n,open,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0)));
+     v.setOnClickPendingIntent(id(c,"title","id"),PendingIntent.getActivity(c,20+n,new Intent(c,Main.class),PendingIntent.FLAG_IMMUTABLE));
+     m.updateAppWidget(w,v); m.notifyAppWidgetViewDataChanged(w,id(c,"list","id"));}}}
+ }
+ public static class W2 extends Widget{} public static class W3 extends Widget{} public static class W4 extends Widget{}
+ public static class W5 extends Widget{} public static class W6 extends Widget{} public static class W7 extends Widget{}
+ public static class Rows extends android.widget.RemoteViewsService{
+  @Override public RemoteViewsFactory onGetViewFactory(Intent i){final Context c=getApplicationContext(); final String k=i.getStringExtra("k");
+   return new RemoteViewsFactory(){
+    java.util.List<JSONObject> rows=new java.util.ArrayList<>(); JSONObject o;
+    public void onCreate(){} public void onDestroy(){}
+    public void onDataSetChanged(){rows.clear(); o=Widget.data(c,k); JSONArray a=o==null?null:o.optJSONArray("rows"); long now=System.currentTimeMillis();
+     java.util.Calendar end=java.util.Calendar.getInstance(); end.set(11,23); end.set(12,59);
+     for(int n=0;a!=null&&n<a.length();n++){JSONObject r=a.optJSONObject(n); if(r.optInt("today")==1&&(r.optLong("en")<now||r.optLong("st")>end.getTimeInMillis()))continue; rows.add(r);}
+     if(rows.isEmpty())try{rows.add(new JSONObject().put("t","Nothing right now"));}catch(JSONException e){}}
+    public int getCount(){return rows.size();}
+    public android.widget.RemoteViews getViewAt(int p){if(p>=rows.size())return null; JSONObject r=rows.get(p);
+     android.widget.RemoteViews v=new android.widget.RemoteViews(c.getPackageName(),Widget.id(c,"row","layout"));
+     String look=o==null?"solid":o.optString("look"),s=r.optString("s"),b=r.optString("b"); boolean small=o!=null&&o.optBoolean("dense"); long now=System.currentTimeMillis();
+     int fg=look.equals("outline")?Widget.accent(c,r.optString("c",o==null?"":o.optString("color"))):0xFFFFFFFF;
+     if(r.has("due")){long d=r.optLong("due")-now; s=(d<0?"Overdue":d<864e5?"In "+d/3600000+" h":"In "+d/86400000+" days")+(s.isEmpty()?"":" · "+s); if(d<864e5)fg=0xFFFFD180;}
+     if(r.optLong("st")>0&&r.optLong("st")<=now&&r.optLong("en")>now)s="NOW · "+s;
+     String[] ids={"t","s","b"},val={r.optString("t"),s,b};
+     for(int x=0;x<3;x++){int id=Widget.id(c,ids[x],"id"); v.setTextViewText(id,val[x]); v.setTextColor(id,fg); v.setTextViewTextSize(id,2,(x==1?12:14)-(small?2:0)); v.setViewVisibility(id,val[x].isEmpty()?8:0);}
+     v.setInt(Widget.id(c,"dot","id"),"setBackgroundColor",r.optString("c").isEmpty()?0:Widget.accent(c,r.optString("c")));
+     int pad=small?2:10; v.setViewPadding(Widget.id(c,"row","id"),0,pad,0,pad);
+     v.setOnClickFillInIntent(Widget.id(c,"row","id"),new Intent().putExtra("act",r.optString("a")));
+     return v;}
+    public android.widget.RemoteViews getLoadingView(){return null;} public int getViewTypeCount(){return 1;}
+    public long getItemId(int p){return p;} public boolean hasStableIds(){return false;}
+   };}}
  public static class Alarm extends BroadcastReceiver{
   @Override public void onReceive(Context c,Intent i){
    if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())){schedule(c);return;}
