@@ -37,7 +37,7 @@ public class Main extends Activity {
  @Override protected void onResume(){super.onResume(); android.nfc.NfcAdapter n=android.nfc.NfcAdapter.getDefaultAdapter(this);
   if(n!=null)n.enableForegroundDispatch(this,PendingIntent.getActivity(this,0,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0),null,null); web.evaluateJavascript("window.sysPull&&sysPull()",null);}
  @Override public void onBackPressed(){
-  web.evaluateJavascript("(()=>{const n=document.getElementById('nfc');if(n&&!n.hidden){n.hidden=true;return 1}const s=document.getElementById('stp');if(s&&!s.hidden){document.querySelector('#nav button').click();return 1}return 0})()",
+  web.evaluateJavascript("(()=>{if(window.notesBack&&notesBack())return 1;const n=document.getElementById('nfc');if(n&&!n.hidden){n.hidden=true;return 1}const s=document.getElementById('stp');if(s&&!s.hidden){document.querySelector('#nav button').click();return 1}return 0})()",
    r->{ if("1".equals(r))return; if(web.canGoBack())web.goBack(); else finish(); });
  }
  @Override protected void onActivityResult(int q,int res,Intent d){
@@ -61,6 +61,15 @@ public class Main extends Activity {
   return Build.VERSION.SDK_INT>=31?String.format("#%06x",0xFFFFFF&getColor(android.R.color.system_accent1_600)):"";}}
 
  class Bridge{
+  @JavascriptInterface public void reminders(String json){prefs(Main.this,"remind").edit().putString("j",json).apply(); schedule(Main.this);}
+  @JavascriptInterface public void widget(String json){prefs(Main.this,"widget").edit().putString("j",json).apply(); Widget.draw(Main.this);}
+  @JavascriptInterface public void autoBackup(String text){try{
+   SharedPreferences p=prefs(Main.this,"backup"); ContentResolver r=getContentResolver(); String u=p.getString("u",null);
+   if(u!=null)try(OutputStream o=r.openOutputStream(Uri.parse(u),"wt")){o.write(text.getBytes("UTF-8"));return;}catch(Exception e){}
+   ContentValues v=new ContentValues(); v.put("_display_name","gpa-auto-backup.json"); v.put("mime_type","application/json");
+   Uri n=r.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
+   try(OutputStream o=r.openOutputStream(n)){o.write(text.getBytes("UTF-8"));} p.edit().putString("u",n.toString()).apply();
+  }catch(Exception e){}}
   @JavascriptInterface public void addEvent(String title,String ms){long s=Long.parseLong(ms);
    try{startActivity(new Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra("title",title).putExtra("beginTime",s).putExtra("endTime",s+3600000L));}
    catch(Exception e){runOnUiThread(()->android.widget.Toast.makeText(Main.this,"No calendar app found",1).show());}}
@@ -129,8 +138,31 @@ public class Main extends Activity {
   if(run){b.setUsesChronometer(true).setWhen(pomo?now+left:now-el).setChronometerCountDown(pomo);
    if(pomo)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+left+500,next);}
   nm.notify(1,b.build());}
+ static SharedPreferences prefs(Context c,String n){return c.getSharedPreferences(n,0);}
+ static void schedule(Context c){try{
+  AlarmManager am=c.getSystemService(AlarmManager.class); JSONArray a=new JSONArray(prefs(c,"remind").getString("j","[]"));
+  for(int i=0;i<60;i++){Intent in=new Intent(c,Alarm.class); JSONObject o=i<a.length()?a.getJSONObject(i):null;
+   if(o!=null)in.putExtra("title",o.getString("title")).putExtra("text",o.getString("text"));
+   PendingIntent p=PendingIntent.getBroadcast(c,100+i,in,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT); am.cancel(p);
+   if(o!=null&&o.getLong("at")>System.currentTimeMillis())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,o.getLong("at"),p);}
+ }catch(JSONException e){}}
+ public static class Widget extends android.appwidget.AppWidgetProvider{
+  @Override public void onUpdate(Context c,android.appwidget.AppWidgetManager m,int[] ids){draw(c);}
+  static String first(JSONArray a,String none){for(int i=0;a!=null&&i<a.length();i++){JSONArray x=a.optJSONArray(i); if(x.optLong(0)>System.currentTimeMillis())return x.optString(1);} return none;}
+  static void draw(Context c){try{
+   JSONObject o=new JSONObject(prefs(c,"widget").getString("j","{}")); String k=c.getPackageName();
+   android.widget.RemoteViews v=new android.widget.RemoteViews(k,c.getResources().getIdentifier("widget","layout",k));
+   int box=c.getResources().getIdentifier("box","id",k);
+   v.setTextViewText(c.getResources().getIdentifier("line1","id",k),"Class: "+first(o.optJSONArray("c"),"none soon"));
+   v.setTextViewText(c.getResources().getIdentifier("line2","id",k),"Due: "+first(o.optJSONArray("d"),"nothing"));
+   v.setOnClickPendingIntent(box,PendingIntent.getActivity(c,0,new Intent(c,Main.class),PendingIntent.FLAG_IMMUTABLE));
+   android.appwidget.AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c,Widget.class),v);
+  }catch(Exception e){}}}
  public static class Alarm extends BroadcastReceiver{
   @Override public void onReceive(Context c,Intent i){
+   if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())){schedule(c);return;}
+   String title=i.getStringExtra("title");
+   if(title!=null){c.getSystemService(NotificationManager.class).notify(title.hashCode(),note(c,"Deadline reminders",4).setContentTitle(title).setContentText(i.getStringExtra("text")).setAutoCancel(true).build());Widget.draw(c);return;}
    boolean rest=elapsed(prefs(c))%C>=W;
    c.getSystemService(NotificationManager.class).notify(2,note(c,"Timer alerts",4).setContentTitle(rest?"Break time":"Back to focus").setAutoCancel(true).build());
    show(c);}}
