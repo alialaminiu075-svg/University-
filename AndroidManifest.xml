@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.alialamin.gpaplanner">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.READ_CALENDAR"/>
+ <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.NFC"/>
+ <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+ <application android:label="GPA Planner" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+  <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   <intent-filter><action android:name="android.nfc.action.TECH_DISCOVERED"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+   <intent-filter android:label="Add to GPA Planner"><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+   <intent-filter android:label="Add to GPA Planner"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+   <meta-data android:name="android.nfc.action.TECH_DISCOVERED" android:resource="@xml/nfc_tech"/>
+  </activity>
+  <receiver android:name=".Main$Alarm" android:exported="false"/>
+ </application>
+</manifest>
