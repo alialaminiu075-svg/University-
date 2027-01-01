@@ -10,7 +10,7 @@ public class Main extends Activity {
  @Override protected void onCreate(Bundle b){
   requestWindowFeature(1); super.onCreate(b);
   web=new WebView(this); setContentView(web);
-  web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true); web.getSettings().setDatabaseEnabled(true);
+  web.getSettings().setJavaScriptEnabled(true); web.getSettings().setSupportZoom(false); web.getSettings().setBuiltInZoomControls(false); web.setOverScrollMode(2); web.setVerticalScrollBarEnabled(false); web.getSettings().setDomStorageEnabled(true); web.getSettings().setDatabaseEnabled(true);
   web.addJavascriptInterface(new Bridge(),"Native"); web.addJavascriptInterface(new Theme(),"AndroidTheme");
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
@@ -61,6 +61,9 @@ public class Main extends Activity {
   return Build.VERSION.SDK_INT>=31?String.format("#%06x",0xFFFFFF&getColor(android.R.color.system_accent1_600)):"";}}
 
  class Bridge{
+  @JavascriptInterface public void addEvent(String title,String ms){long s=Long.parseLong(ms);
+   try{startActivity(new Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra("title",title).putExtra("beginTime",s).putExtra("endTime",s+3600000L));}
+   catch(Exception e){runOnUiThread(()->android.widget.Toast.makeText(Main.this,"No calendar app found",1).show());}}
   @JavascriptInterface public String takeText(){String t=shared; shared=""; return t;}
   @JavascriptInterface public String takeTag(){String t=tag; tag=""; return t;}
   @JavascriptInterface public void mail(){startActivityForResult(android.accounts.AccountManager.newChooseAccountIntent(null,null,new String[]{"com.google"},null,null,null,null),4);}
